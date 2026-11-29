@@ -1,7 +1,12 @@
 module HybridScraper
   class Configuration
     attr_accessor :user_agent, :timeout, :open_timeout, :retries,
-                  :retry_delay, :rate_limit, :headless, :browser_options
+                  :retry_delay, :rate_limit, :headless, :browser_options,
+                  :proxy, :proxy_username, :proxy_password,
+                  :cookies, :headers,
+                  :user_agents, :rotate_user_agent,
+                  :min_delay, :max_delay,
+                  :stealth, :respect_robots
 
     def initialize
       @user_agent     = "HybridScraper/#{VERSION} (+https://github.com/yourname/hybrid_scraper)"
@@ -9,9 +14,22 @@ module HybridScraper
       @open_timeout   = 10
       @retries        = 3
       @retry_delay    = 1
-      @rate_limit     = 0.0   # seconds between requests
+      @rate_limit     = 0.0
       @headless       = true
       @browser_options = {}
+
+      @proxy           = nil
+      @proxy_username  = nil
+      @proxy_password  = nil
+      @cookies         = {}
+      @headers         = {}
+
+      @user_agents     = []
+      @rotate_user_agent = false
+      @min_delay       = 0.0
+      @max_delay       = 0.0
+      @stealth         = false
+      @respect_robots  = false
     end
   end
 

@@ -88,6 +88,57 @@ HybridScraper.configure do |c|
 end
 ```
 
+## Advanced features
+
+### Proxy
+
+```ruby
+HybridScraper.configure do |c|
+  c.proxy = "http://127.0.0.1:8080"
+  c.proxy_username = "user"
+  c.proxy_password = "pass"
+end
+```
+
+### Cookies & headers
+
+```ruby
+result = client.fetch("https://example.com", cookies: { session: "abc" }, headers: { "Accept-Language" => "en" })
+```
+
+### Anti-bot helpers
+
+```ruby
+HybridScraper.configure do |c|
+  c.rotate_user_agent = true
+  c.user_agents = ["Mozilla/5.0 ...", "Mozilla/5.0 ..."]
+  c.min_delay = 0.5
+  c.max_delay = 2.0
+  c.stealth = true
+  c.respect_robots = true
+end
+```
+
+### Login (form-based)
+
+```ruby
+client.login(
+  "https://example.com/login",
+  username: "me",
+  password: "secret",
+  username_selector: "input[name='email']",
+  password_selector: "input[name='password']"
+)
+```
+
+### Export
+
+```ruby
+rows = client.scrape_many(urls, { title: "h1" })
+client.export_csv(rows, "out.csv")
+client.export_json(rows, "out.json")
+```
+
 ## Notes
 
 - Ferrum is an optional dependency. Install it only if you need JavaScript fallback.

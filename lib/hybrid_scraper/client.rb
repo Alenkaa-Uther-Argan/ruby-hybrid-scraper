@@ -2,6 +2,8 @@ require "uri"
 require "hybrid_scraper/fetchers/static_fetcher"
 require "hybrid_scraper/fetchers/browser_fetcher"
 require "hybrid_scraper/result"
+require "hybrid_scraper/exporter"
+require "hybrid_scraper/robots"
 
 module HybridScraper
   class Client
@@ -14,25 +16,25 @@ module HybridScraper
       @last_request_at = nil
     end
 
-    # url: String
-    # options:
-    #   selector: CSS selector used to decide if static result is enough
-    #   fallback: Proc/lambda receiving Nokogiri::HTML::Document, returns truthy if browser needed
-    def fetch(url, selector: nil, &fallback)
+    def fetch(url, selector: nil, cookies: {}, headers: {}, &fallback)
       enforce_rate_limit
-      html, mode = fetch_with_retry(url, selector, &fallback)
+      enforce_robots!(url)
+
+      html, mode = fetch_with_retry(url, selector, cookies, headers, &fallback)
       Result.new(url, html, mode)
     end
 
-    def scrape(url, fields = {}, selector: nil, &fallback)
-      fetch(url, selector: selector, &fallback).extract(fields)
+    def scrape(url, fields = {}, selector: nil, cookies: {}, headers: {}, &fallback)
+      fetch(url, selector: selector, cookies: cookies, headers: headers, &fallback).extract(fields)
     end
 
-    def scrape_many(urls, fields = {}, selector: nil, &fallback)
-      urls.map { |u| scrape(u, fields, selector: selector, &fallback).merge("_url" => u) }
+    def scrape_many(urls, fields = {}, selector: nil, cookies: {}, headers: {}, &fallback)
+      urls.map do |u|
+        scrape(u, fields, selector: selector, cookies: cookies, headers: headers, &fallback).merge("_url" => u)
+      end
     end
 
-    def paginate(start_url, next_selector, limit: 10, fields: {}, selector: nil, &fallback)
+    def paginate(start_url, next_selector, limit: 10, fields: {}, selector: nil, cookies: {}, headers: {}, &fallback)
       results = []
       current = start_url
       visited = []
@@ -41,7 +43,7 @@ module HybridScraper
         break if current.nil? || visited.include?(current)
         visited << current
 
-        result = fetch(current, selector: selector, &fallback)
+        result = fetch(current, selector: selector, cookies: cookies, headers: headers, &fallback)
         results << (fields.empty? ? result : result.extract(fields).merge("_url" => current))
 
         href = result.css(next_selector).first&.[]("href")
@@ -51,13 +53,25 @@ module HybridScraper
       results
     end
 
+    def login(url, username:, password:, **opts)
+      @browser.login(url, username: username, password: password, **opts)
+    end
+
+    def export_csv(rows, path, headers: nil)
+      Exporter.to_csv(rows, path, headers: headers)
+    end
+
+    def export_json(rows, path, pretty: true)
+      Exporter.to_json(rows, path, pretty: pretty)
+    end
+
     private
 
-    def fetch_with_retry(url, selector, &fallback)
+    def fetch_with_retry(url, selector, cookies, headers, &fallback)
       attempts = 0
       begin
         attempts += 1
-        static_html = @static.fetch(url)
+        static_html = @static.fetch(url, cookies: cookies, headers: headers)
         doc = Nokogiri::HTML(static_html)
 
         needs_browser =
@@ -70,7 +84,7 @@ module HybridScraper
           end
 
         if needs_browser
-          browser_html = @browser.fetch(url)
+          browser_html = @browser.fetch(url, cookies: cookies, headers: headers)
           [browser_html, :browser]
         else
           [static_html, :static]
@@ -85,12 +99,30 @@ module HybridScraper
     end
 
     def enforce_rate_limit
-      return if @config.rate_limit.to_f <= 0
+      delay = base_delay + jitter
       if @last_request_at
         elapsed = Time.now - @last_request_at
-        sleep(@config.rate_limit - elapsed) if elapsed < @config.rate_limit
+        sleep(delay - elapsed) if elapsed < delay
       end
       @last_request_at = Time.now
+    end
+
+    def base_delay
+      @config.rate_limit.to_f
+    end
+
+    def jitter
+      min = @config.min_delay.to_f
+      max = @config.max_delay.to_f
+      return 0.0 if max <= min
+      rand(min..max)
+    end
+
+    def enforce_robots!(url)
+      return unless @config.respect_robots
+      unless Robots.allowed?(url)
+        raise HybridScraper::Error, "Blocked by robots.txt: #{url}"
+      end
     end
   end
 end

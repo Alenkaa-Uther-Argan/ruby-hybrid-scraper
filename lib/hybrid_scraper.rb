@@ -1,7 +1,10 @@
 require "hybrid_scraper/version"
 require "hybrid_scraper/configuration"
+require "hybrid_scraper/user_agent"
 require "hybrid_scraper/result"
 require "hybrid_scraper/client"
+require "hybrid_scraper/exporter"
+require "hybrid_scraper/robots"
 
 module HybridScraper
   class Error < StandardError; end
