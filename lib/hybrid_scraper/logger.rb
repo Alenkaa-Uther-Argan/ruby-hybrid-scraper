@@ -30,7 +30,7 @@ module HybridScraper
       return if LEVELS.fetch(level, 1) < threshold
 
       prefix = "[HybridScraper][#{level.upcase}]"
-      warn "#{prefix} #{redact(message)}"
+      Kernel.warn "#{prefix} #{redact(message)}"
     end
 
     def self.debug(config, message); log(config, :debug, message); end
