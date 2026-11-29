@@ -19,7 +19,7 @@ module HybridScraper
             else
               nil
             end
-          rescue StandardError
+          rescue NoMethodError, TypeError
             nil
           end
         end
@@ -37,7 +37,7 @@ module HybridScraper
         else
           r
         end
-      rescue StandardError
+      rescue NoMethodError, TypeError
         r
       end
       json = pretty ? JSON.pretty_generate(data) : data.to_json

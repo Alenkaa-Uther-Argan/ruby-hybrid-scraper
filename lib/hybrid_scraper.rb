@@ -5,6 +5,7 @@ require "hybrid_scraper/result"
 require "hybrid_scraper/client"
 require "hybrid_scraper/exporter"
 require "hybrid_scraper/robots"
+require "hybrid_scraper/url_validator"
 
 module HybridScraper
   class Error < StandardError; end

@@ -4,6 +4,7 @@ require "hybrid_scraper/fetchers/browser_fetcher"
 require "hybrid_scraper/result"
 require "hybrid_scraper/exporter"
 require "hybrid_scraper/robots"
+require "hybrid_scraper/url_validator"
 
 module HybridScraper
   class Client
@@ -17,6 +18,7 @@ module HybridScraper
     end
 
     def fetch(url, selector: nil, cookies: {}, headers: {}, &fallback)
+      UrlValidator.validate!(url, allow_private: @config.allow_private_urls)
       enforce_rate_limit
       enforce_robots!(url)
 
@@ -92,7 +94,7 @@ module HybridScraper
       rescue LoadError
         raise
       rescue => e
-        if attempts < @config.retries
+        if attempts <= @config.retries
           sleep @config.retry_delay
           retry
         end

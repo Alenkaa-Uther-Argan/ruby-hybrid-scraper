@@ -6,7 +6,8 @@ module HybridScraper
                   :cookies, :headers,
                   :user_agents, :rotate_user_agent,
                   :min_delay, :max_delay,
-                  :stealth, :respect_robots
+                  :stealth, :respect_robots,
+                  :allow_private_urls
 
     def initialize
       @user_agent     = "HybridScraper/#{VERSION} (+https://github.com/yourname/hybrid_scraper)"
@@ -28,8 +29,9 @@ module HybridScraper
       @rotate_user_agent = false
       @min_delay       = 0.0
       @max_delay       = 0.0
-      @stealth         = false
-      @respect_robots  = false
+      @stealth            = false
+      @respect_robots     = false
+      @allow_private_urls = false
     end
   end
 

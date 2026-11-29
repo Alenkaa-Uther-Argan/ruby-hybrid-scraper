@@ -25,7 +25,6 @@ module HybridScraper
         browser&.quit
       end
 
-      # Simple form-based login helper.
       def login(url, username:, password:,
                 username_selector: "input[name='username'], input[name='email'], input[type='email']",
                 password_selector: "input[type='password']",
@@ -42,9 +41,9 @@ module HybridScraper
         raise HybridScraper::Error, "Login form not found" unless user_el && pass_el
 
         user_el.focus
-        browser.type(username)
+        user_el.type(username)
         pass_el.focus
-        browser.type(password)
+        pass_el.type(password)
         submit_el&.click
 
         sleep 1
@@ -56,29 +55,24 @@ module HybridScraper
       private
 
       def new_browser
-        opts = {
-          headless: @config.headless
-        }
-
-        opts[:browser_options] = build_browser_options
-
-        Ferrum::Browser.new(**opts)
-      end
-
-      def build_browser_options
-        bo = (@config.browser_options || {}).dup
-
+        proxy_hash = nil
         if @config.proxy
           uri = URI.parse(@config.proxy)
-          proxy_str = "#{uri.host}:#{uri.port}"
-          bo["proxy-server"] = proxy_str
+          proxy_hash = { host: uri.host, port: uri.port }
+          proxy_hash[:user] = @config.proxy_username if @config.proxy_username
+          proxy_hash[:password] = @config.proxy_password if @config.proxy_password
         end
 
+        bo = (@config.browser_options || {}).dup
         if @config.stealth
           bo["disable-blink-features"] = "AutomationControlled"
         end
 
-        bo
+        Ferrum::Browser.new(
+          headless: @config.headless,
+          proxy: proxy_hash,
+          browser_options: bo
+        )
       end
 
       def apply_stealth(browser)
@@ -93,10 +87,19 @@ module HybridScraper
       end
 
       def apply_cookies(browser, url, cookies)
-        merged = (@config.cookies || {}).merge(cookies || {})
+        uri = URI.parse(url)
+        merged = {}
+
+        global = @config.cookies || {}
+        if global.values.all? { |v| v.is_a?(Hash) }
+          (global[uri.host] || global["*"] || {}).each { |k, v| merged[k] = v }
+        else
+          merged.merge!(global)
+        end
+        merged.merge!(cookies || {})
+
         return if merged.empty?
 
-        uri = URI.parse(url)
         merged.each do |name, value|
           browser.cookies.set(name: name.to_s, value: value.to_s, domain: uri.host)
         end
