@@ -28,9 +28,12 @@ module HybridScraper
       rescue LoadError
         raise HybridScraper::Error,
               "Ferrum is not installed. Install it with: gem install ferrum"
+      rescue Ferrum::TimeoutError, Timeout::Error => e
+        handle_browser_failure(browser, e)
+        raise HybridScraper::TimeoutError, "Browser timeout for #{url}: #{e.message}"
       rescue StandardError => e
-        release_browser(browser) if browser && !@config.reuse_browser
-        raise
+        handle_browser_failure(browser, e)
+        raise HybridScraper::BrowserError, "Browser error for #{url}: #{e.message}"
       end
 
       def login(url, username:, password:,
@@ -56,6 +59,9 @@ module HybridScraper
 
         sleep 1
         { url: browser.current_url, html: browser.body }
+      rescue StandardError => e
+        handle_browser_failure(browser, e)
+        raise HybridScraper::BrowserError, "Browser login failed: #{e.message}"
       ensure
         release_browser(browser) unless @config.reuse_browser
       end
@@ -68,6 +74,18 @@ module HybridScraper
       end
 
       private
+
+      def handle_browser_failure(browser, _error)
+        if @config.reuse_browser
+          # Drop the potentially broken instance so the next call recreates it.
+          @browser_mutex.synchronize do
+            browser&.quit
+            @browser_instance = nil if browser == @browser_instance
+          end
+        else
+          browser&.quit
+        end
+      end
 
       def acquire_browser
         if @config.reuse_browser
@@ -103,6 +121,7 @@ module HybridScraper
 
         Ferrum::Browser.new(
           headless: @config.headless,
+          timeout: @config.timeout,
           proxy: proxy_hash,
           browser_options: bo
         )

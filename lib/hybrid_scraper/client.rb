@@ -161,11 +161,11 @@ module HybridScraper
 
     def enforce_robots!(url)
       return unless @config.respect_robots
-      unless Robots.allowed?(url)
+      unless Robots.allowed?(url, user_agent: @config.user_agent)
         raise HybridScraper::Error, "Blocked by robots.txt: #{url}"
       end
 
-      delay = Robots.crawl_delay(url)
+      delay = Robots.crawl_delay(url, user_agent: @config.user_agent)
       sleep(delay) if delay && delay.positive?
     end
   end

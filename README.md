@@ -139,8 +139,15 @@ client.export_csv(rows, "out.csv")
 client.export_json(rows, "out.json")
 ```
 
+## Security, privacy, and terms
+
+- Only scrape sites you are allowed to access. Respect `robots.txt` and the target site's Terms of Service.
+- Features like `login`, `stealth`, and `proxy` must be used in accordance with the target site's rules and applicable laws.
+- `stealth` adjusts browser headers/options; it is not intended to bypass anti-bot protections or access controls.
+- Never log or commit secrets. The library redacts common secret patterns in logs, but you are responsible for safe configuration.
+- SSRF protection validates URLs and redirects, but you should still restrict usage to trusted targets.
+
 ## Notes
 
-- Ferrum is an optional dependency. Install it only if you need JavaScript fallback.
-- Please respect `robots.txt` and the target site's Terms of Service.
+- Ferrum is a runtime dependency for browser fallback.
 - Prefer official APIs when available.

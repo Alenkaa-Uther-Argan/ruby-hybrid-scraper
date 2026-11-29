@@ -31,7 +31,14 @@ module HybridScraper
 
           apply_proxy!(options)
 
-          response = HTTParty.get(current_url, **options)
+          response = begin
+            HTTParty.get(current_url, **options)
+          rescue Net::OpenTimeout, Net::ReadTimeout, Timeout::Error => e
+            raise HybridScraper::TimeoutError, "Timeout fetching #{current_url}: #{e.message}"
+          rescue StandardError => e
+            raise HybridScraper::NetworkError, "Network error fetching #{current_url}: #{e.message}"
+          end
+
           store_cookies(response, current_url)
 
           if redirect?(response)
@@ -49,7 +56,7 @@ module HybridScraper
           end
 
           unless response.success?
-            raise HybridScraper::Error, "HTTP #{response.code} for #{current_url}"
+            raise HybridScraper::HTTPError, "HTTP #{response.code} for #{current_url}"
           end
 
           return response.body

@@ -11,6 +11,10 @@ require "hybrid_scraper/url_validator"
 
 module HybridScraper
   class Error < StandardError; end
+  class NetworkError < Error; end
+  class HTTPError < Error; end
+  class TimeoutError < Error; end
+  class BrowserError < Error; end
 
   autoload :StaticFetcher, "hybrid_scraper/fetchers/static_fetcher"
   autoload :BrowserFetcher, "hybrid_scraper/fetchers/browser_fetcher"
