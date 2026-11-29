@@ -1,0 +1,9 @@
+*.gem
+pkg/
+coverage/
+.bundle/
+vendor/bundle/
+.DS_Store
+Thumbs.db
+*.swp
+*.log

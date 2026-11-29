@@ -1,0 +1,15 @@
+require "hybrid_scraper/version"
+require "hybrid_scraper/configuration"
+require "hybrid_scraper/result"
+require "hybrid_scraper/client"
+
+module HybridScraper
+  class Error < StandardError; end
+
+  autoload :StaticFetcher, "hybrid_scraper/fetchers/static_fetcher"
+  autoload :BrowserFetcher, "hybrid_scraper/fetchers/browser_fetcher"
+
+  def self.client(config = configuration)
+    Client.new(config)
+  end
+end
