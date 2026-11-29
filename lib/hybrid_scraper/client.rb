@@ -89,6 +89,8 @@ module HybridScraper
         else
           [static_html, :static]
         end
+      rescue LoadError
+        raise
       rescue => e
         if attempts < @config.retries
           sleep @config.retry_delay

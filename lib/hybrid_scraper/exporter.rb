@@ -10,7 +10,18 @@ module HybridScraper
       CSV.open(path, "w") do |csv|
         csv << headers
         rows.each do |row|
-          csv << headers.map { |h| row.is_a?(Hash) ? row[h] : row.public_send(h) rescue nil }
+          csv << headers.map do |h|
+            key = h.to_s
+            if row.is_a?(Hash)
+              row.key?(h) ? row[h] : row[key.to_sym]
+            elsif row.respond_to?(h)
+              row.public_send(h)
+            else
+              nil
+            end
+          rescue StandardError
+            nil
+          end
         end
       end
       path
@@ -18,7 +29,17 @@ module HybridScraper
 
     def self.to_json(rows, path, pretty: true)
       rows = Array(rows)
-      data = rows.map { |r| r.is_a?(Hash) ? r : r.respond_to?(:extract) ? r.extract({}) : r.to_h rescue r }
+      data = rows.map do |r|
+        if r.is_a?(Hash)
+          r
+        elsif r.respond_to?(:to_h)
+          r.to_h
+        else
+          r
+        end
+      rescue StandardError
+        r
+      end
       json = pretty ? JSON.pretty_generate(data) : data.to_json
       File.write(path, json)
       path

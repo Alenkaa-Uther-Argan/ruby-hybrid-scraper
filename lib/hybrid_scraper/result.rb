@@ -39,9 +39,13 @@ module HybridScraper
       end
     end
 
+    def to_h
+      { url: @url, mode: @mode }
+    end
+
     def to_json(*args)
       require "json"
-      { url: @url, mode: @mode }.to_json(*args)
+      to_h.merge(html: @html).to_json(*args)
     end
   end
 end

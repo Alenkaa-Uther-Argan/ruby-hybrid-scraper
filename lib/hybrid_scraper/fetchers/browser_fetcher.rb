@@ -9,6 +9,7 @@ module HybridScraper
       end
 
       def fetch(url, cookies: {}, headers: {})
+        browser = nil
         require "ferrum"
         browser = new_browser
         apply_stealth(browser)
@@ -29,15 +30,22 @@ module HybridScraper
                 username_selector: "input[name='username'], input[name='email'], input[type='email']",
                 password_selector: "input[type='password']",
                 submit_selector: "button[type='submit'], input[type='submit']")
+        browser = nil
         require "ferrum"
         browser = new_browser
         browser.goto(url)
 
-        browser.at_css(username_selector)&.focus
+        user_el = browser.at_css(username_selector)
+        pass_el = browser.at_css(password_selector)
+        submit_el = browser.at_css(submit_selector)
+
+        raise HybridScraper::Error, "Login form not found" unless user_el && pass_el
+
+        user_el.focus
         browser.type(username)
-        browser.at_css(password_selector)&.focus
+        pass_el.focus
         browser.type(password)
-        browser.at_css(submit_selector)&.click
+        submit_el&.click
 
         sleep 1
         { url: browser.current_url, html: browser.body }
