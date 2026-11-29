@@ -24,6 +24,7 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "vcr", ">= 6.1"
   spec.add_development_dependency "simplecov", ">= 0.22"
   spec.add_development_dependency "yard", ">= 0.9"
+  spec.add_development_dependency "rubocop", ">= 1.50"
 
   spec.metadata = {
     "homepage_uri" => spec.homepage,

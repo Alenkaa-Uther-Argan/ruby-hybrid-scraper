@@ -1,6 +1,8 @@
-require "httparty"
+require "net/http"
 require "uri"
 require "time"
+require "resolv"
+require "ipaddr"
 require "hybrid_scraper/user_agent"
 require "hybrid_scraper/url_validator"
 require "hybrid_scraper/logger"
@@ -21,33 +23,22 @@ module HybridScraper
         loop do
           UrlValidator.validate!(current_url, allow_private: @config.allow_private_urls)
 
-          merged_headers = build_headers(current_url, cookies, headers)
-          options = {
-            headers: merged_headers,
-            timeout: @config.timeout,
-            open_timeout: @config.open_timeout,
-            follow_redirects: false
-          }
+          uri = URI.parse(current_url)
+          host = uri.host
+          ip = resolve_and_validate_ip(host, uri.scheme)
 
-          apply_proxy!(options)
+          merged_headers = build_headers(current_url, cookies, headers, uri)
+          response = perform_request(uri, ip, merged_headers)
 
-          response = begin
-            HTTParty.get(current_url, **options)
-          rescue Net::OpenTimeout, Net::ReadTimeout, Timeout::Error => e
-            raise HybridScraper::TimeoutError, "Timeout fetching #{current_url}: #{e.message}"
-          rescue StandardError => e
-            raise HybridScraper::NetworkError, "Network error fetching #{current_url}: #{e.message}"
-          end
+          store_cookies_from_response(response, uri.host)
 
-          store_cookies(response, current_url)
-
-          if redirect?(response)
+          if redirect_response?(response)
             redirects += 1
             if redirects > @config.max_redirects
               raise HybridScraper::Error, "Too many redirects for #{url}"
             end
 
-            location = response.headers["location"]
+            location = response["location"]&.first || response["location"]
             raise HybridScraper::Error, "Redirect without Location for #{current_url}" if location.nil? || location.empty?
 
             current_url = URI.join(current_url, location).to_s
@@ -55,8 +46,9 @@ module HybridScraper
             next
           end
 
-          unless response.success?
-            raise HybridScraper::HTTPError, "HTTP #{response.code} for #{current_url}"
+          status = response.code.to_i
+          unless (200..299).cover?(status)
+            raise HybridScraper::HTTPError, "HTTP #{status} for #{current_url}"
           end
 
           return response.body
@@ -65,12 +57,52 @@ module HybridScraper
 
       private
 
-      def redirect?(response)
+      def resolve_and_validate_ip(host, scheme)
+        return nil if @config.allow_private_urls
+
+        ip = Resolv.getaddress(host)
+        addr = IPAddr.new(ip)
+        if addr.private? || addr.loopback? || addr.link_local? || ip == "169.254.169.254"
+          raise HybridScraper::Error, "Blocked resolved address for #{host}"
+        end
+        ip
+      rescue Resolv::ResolvError => e
+        raise HybridScraper::NetworkError, "DNS resolution failed for #{host}: #{e.message}"
+      end
+
+      def perform_request(uri, ip, headers)
+        address = ip || uri.host
+        http = Net::HTTP.new(address, uri.port)
+        http.use_ssl = (uri.scheme == "https")
+        http.open_timeout = @config.open_timeout
+        http.read_timeout = @config.timeout
+        http.verify_hostname = uri.host if http.respond_to?(:verify_hostname=)
+
+        # Proxy support
+        if @config.proxy
+          proxy_uri = URI.parse(@config.proxy)
+          http = Net::HTTP.new(address, uri.port, proxy_uri.host, proxy_uri.port, @config.proxy_username, @config.proxy_password)
+          http.use_ssl = (uri.scheme == "https")
+          http.open_timeout = @config.open_timeout
+          http.read_timeout = @config.timeout
+          http.verify_hostname = uri.host if http.respond_to?(:verify_hostname=)
+        end
+
+        request = Net::HTTP::Get.new(uri.request_uri)
+        headers.each { |k, v| request[k] = v }
+
+        http.request(request)
+      rescue Net::OpenTimeout, Net::ReadTimeout, Timeout::Error => e
+        raise HybridScraper::TimeoutError, "Timeout fetching #{uri}: #{e.message}"
+      rescue StandardError => e
+        raise HybridScraper::NetworkError, "Network error fetching #{uri}: #{e.message}"
+      end
+
+      def redirect_response?(response)
         [301, 302, 303, 307, 308].include?(response.code.to_i)
       end
 
-      def build_headers(url, cookies, headers)
-        uri = URI.parse(url)
+      def build_headers(url, cookies, headers, uri)
         h = { "User-Agent" => current_user_agent }
         h.merge!(@config.headers || {})
         h.merge!(headers || {})
@@ -88,7 +120,6 @@ module HybridScraper
 
         merged = {}
 
-        # Domain-scoped global cookies.
         global = @config.cookies || {}
         if global.values.all? { |v| v.is_a?(Hash) }
           global.each do |domain, cks|
@@ -100,7 +131,6 @@ module HybridScraper
           (global || {}).each { |k, v| merged[k] = normalize_cookie(v, path) }
         end
 
-        # Cookie jar, scoped by domain/path/secure/expires.
         @jar_mutex.synchronize do
           @cookie_jar.each do |domain, cookies_for_domain|
             next unless host == domain || host&.end_with?(domain.to_s.sub(/\A\./, ""))
@@ -115,7 +145,7 @@ module HybridScraper
         merged.map { |k, v| "#{k}=#{v}" }.join("; ")
       end
 
-      def normalize_cookie(value, path)
+      def normalize_cookie(value, _path)
         value.is_a?(Hash) ? value[:value] : value
       end
 
@@ -139,21 +169,8 @@ module HybridScraper
         end
       end
 
-      def apply_proxy!(options)
-        return unless @config.proxy
-
-        uri = URI.parse(@config.proxy)
-        options[:http_proxyaddr] = uri.host
-        options[:http_proxyport] = uri.port
-        if @config.proxy_username
-          options[:http_proxyuser] = @config.proxy_username
-          options[:http_proxypass] = @config.proxy_password
-        end
-      end
-
-      def store_cookies(response, url)
-        host = URI.parse(url).host
-        raw = response.headers["set-cookie"] rescue nil
+      def store_cookies_from_response(response, host)
+        raw = response["set-cookie"]
         return if raw.nil?
 
         Array(raw).each do |header|
@@ -162,7 +179,6 @@ module HybridScraper
           end
         end
       rescue StandardError
-        # Cookie parsing should never break scraping.
       end
 
       def parse_and_store_cookie(line, default_host)

@@ -22,6 +22,7 @@ module HybridScraper
       @browser = Fetchers::BrowserFetcher.new(config)
       @last_request_at = nil
       @rate_mutex = Mutex.new
+      Logger.warn(@config, "allow_private_urls is enabled; use only in isolated environments") if @config.allow_private_urls
     end
 
     def fetch(url, selector: nil, cookies: {}, headers: {}, &fallback)

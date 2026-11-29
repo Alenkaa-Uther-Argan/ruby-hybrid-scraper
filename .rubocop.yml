@@ -1,0 +1,6 @@
+AllCops:
+  NewRails: false
+  TargetRubyVersion: 3.1
+
+Style/Documentation:
+  Enabled: false

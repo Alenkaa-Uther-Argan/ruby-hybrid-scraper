@@ -1,9 +1,15 @@
 require "net/http"
 require "uri"
 require "ipaddr"
+require "resolv"
 
 module HybridScraper
   module Robots
+    def self.resolve_ip(host)
+      Resolv.getaddress(host)
+    rescue StandardError
+      nil
+    end
     @cache = {}
     @mutex = Mutex.new
 
@@ -35,12 +41,21 @@ module HybridScraper
       robots_uri.query = nil
       robots_uri.fragment = nil
 
-      http = Net::HTTP.new(robots_uri.host, robots_uri.port)
+      UrlValidator.validate!(robots_uri.to_s, allow_private: false) rescue nil
+
+      ip = resolve_ip(robots_uri.host)
+      if ip
+        addr = IPAddr.new(ip)
+        raise "blocked" if addr.private? || addr.loopback? || addr.link_local?
+      end
+
+      http = Net::HTTP.new(ip || robots_uri.host, robots_uri.port)
       http.use_ssl = (robots_uri.scheme == "https")
       http.open_timeout = 10
       http.read_timeout = 10
-      response = http.get(robots_uri.request_uri)
+      http.verify_hostname = robots_uri.host if http.respond_to?(:verify_hostname=)
 
+      response = http.get(robots_uri.request_uri)
       return nil unless response.is_a?(Net::HTTPSuccess)
 
       groups = parse_groups(response.body)
