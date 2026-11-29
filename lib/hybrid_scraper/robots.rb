@@ -4,8 +4,32 @@ require "ipaddr"
 
 module HybridScraper
   module Robots
+    @cache = {}
+    @mutex = Mutex.new
+
     def self.allowed?(url, user_agent: "*")
+      group = cached_group(url, user_agent)
+      return true unless group
+
+      evaluate_group(group, URI.parse(url))
+    end
+
+    def self.crawl_delay(url, user_agent: "*")
+      group = cached_group(url, user_agent)
+      return nil unless group
+      group[:crawl_delay]
+    end
+
+    def self.cached_group(url, user_agent)
       uri = URI.parse(url)
+      key = "#{uri.scheme}://#{uri.host}:#{uri.port}"
+
+      @mutex.synchronize do
+        @cache[key] ||= fetch_and_parse(uri, user_agent)
+      end
+    end
+
+    def self.fetch_and_parse(uri, user_agent)
       robots_uri = uri.dup
       robots_uri.path = "/robots.txt"
       robots_uri.query = nil
@@ -17,11 +41,29 @@ module HybridScraper
       http.read_timeout = 10
       response = http.get(robots_uri.request_uri)
 
-      return true unless response.is_a?(Net::HTTPSuccess)
+      return nil unless response.is_a?(Net::HTTPSuccess)
 
-      evaluate(response.body, uri, user_agent)
+      groups = parse_groups(response.body)
+      matching_group(groups, user_agent)
     rescue StandardError
-      true
+      nil
+    end
+
+    def self.evaluate_group(group, uri)
+      path = uri.path.empty? ? "/" : uri.path
+      rules = group[:rules].sort_by { |r| -r[:pattern].length }
+
+      best = nil
+      rules.each do |rule|
+        next unless wildcard_match?(rule[:pattern], path)
+        if best.nil? || rule[:pattern].length > best[:pattern].length ||
+           (rule[:pattern].length == best[:pattern].length && rule[:type] == :allow)
+          best = rule
+        end
+      end
+
+      return true if best.nil?
+      best[:type] == :allow
     end
 
     def self.evaluate(body, uri, user_agent)
@@ -61,13 +103,13 @@ module HybridScraper
 
         case key
         when "user-agent"
-          current = { agents: [value], rules: [] }
+          current = { agents: [value], rules: [], crawl_delay: nil }
           groups << current
         when "allow", "disallow"
           next unless current
           current[:rules] << { type: key.to_sym, pattern: value }
         when "crawl-delay"
-          # Stored but not enforced here.
+          current[:crawl_delay] = value.to_f if current
           next
         end
       end

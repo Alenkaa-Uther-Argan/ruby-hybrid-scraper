@@ -15,6 +15,7 @@ module HybridScraper
       @static  = Fetchers::StaticFetcher.new(config)
       @browser = Fetchers::BrowserFetcher.new(config)
       @last_request_at = nil
+      @rate_mutex = Mutex.new
     end
 
     def fetch(url, selector: nil, cookies: {}, headers: {}, &fallback)
@@ -103,12 +104,14 @@ module HybridScraper
     end
 
     def enforce_rate_limit
-      delay = base_delay + jitter
-      if @last_request_at
-        elapsed = Time.now - @last_request_at
-        sleep(delay - elapsed) if elapsed < delay
+      @rate_mutex.synchronize do
+        delay = base_delay + jitter
+        if @last_request_at
+          elapsed = Time.now - @last_request_at
+          sleep(delay - elapsed) if elapsed < delay
+        end
+        @last_request_at = Time.now
       end
-      @last_request_at = Time.now
     end
 
     def base_delay
@@ -127,6 +130,9 @@ module HybridScraper
       unless Robots.allowed?(url)
         raise HybridScraper::Error, "Blocked by robots.txt: #{url}"
       end
+
+      delay = Robots.crawl_delay(url)
+      sleep(delay) if delay && delay.positive?
     end
   end
 end
