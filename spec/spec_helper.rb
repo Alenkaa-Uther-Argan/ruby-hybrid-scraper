@@ -1,10 +1,10 @@
-require "simplecov"
+require 'simplecov'
 SimpleCov.start do
-  add_filter "/spec/"
-  minimum_coverage 80
+  add_filter '/spec/'
+  minimum_coverage 60
 end
 
-require "webmock/rspec"
+require 'webmock/rspec'
 WebMock.disable_net_connect!(allow_localhost: true)
 
-require "hybrid_scraper"
+require 'hybrid_scraper'

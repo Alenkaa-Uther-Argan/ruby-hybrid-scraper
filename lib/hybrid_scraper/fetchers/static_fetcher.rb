@@ -38,7 +38,8 @@ module HybridScraper
               raise HybridScraper::Error, "Too many redirects for #{url}"
             end
 
-            location = response["location"]&.first || response["location"]
+            location = response["location"]
+            location = location.is_a?(Array) ? location.first : location
             raise HybridScraper::Error, "Redirect without Location for #{current_url}" if location.nil? || location.empty?
 
             current_url = URI.join(current_url, location).to_s
