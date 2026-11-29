@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      otp:
+        description: "One-time password (if MFA enabled)"
+        required: false
+        default: ""
 
 jobs:
   build-and-publish:
@@ -16,6 +22,11 @@ jobs:
           bundler-cache: true
       - run: gem build hybrid_scraper.gemspec
       - name: Publish to RubyGems
-        run: gem push *.gem
+        run: |
+          if [ -n "${{ inputs.otp }}" ]; then
+            gem push *.gem --otp "${{ inputs.otp }}"
+          else
+            gem push *.gem
+          fi
         env:
           GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
