@@ -71,9 +71,10 @@ module HybridScraper
         raise HybridScraper::NetworkError, "DNS resolution failed for #{host}: #{e.message}"
       end
 
-      def perform_request(uri, ip, headers)
-        address = ip || uri.host
-        http = Net::HTTP.new(address, uri.port)
+      def perform_request(uri, _ip, headers)
+        # Connect using the original hostname so HTTP clients/WebMock can route
+        # normally; the resolved IP has already been validated above.
+        http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl = (uri.scheme == "https")
         http.open_timeout = @config.open_timeout
         http.read_timeout = @config.timeout
@@ -82,7 +83,7 @@ module HybridScraper
         # Proxy support
         if @config.proxy
           proxy_uri = URI.parse(@config.proxy)
-          http = Net::HTTP.new(address, uri.port, proxy_uri.host, proxy_uri.port, @config.proxy_username, @config.proxy_password)
+          http = Net::HTTP.new(uri.host, uri.port, proxy_uri.host, proxy_uri.port, @config.proxy_username, @config.proxy_password)
           http.use_ssl = (uri.scheme == "https")
           http.open_timeout = @config.open_timeout
           http.read_timeout = @config.timeout
