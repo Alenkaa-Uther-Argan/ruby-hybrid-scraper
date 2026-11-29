@@ -1,37 +1,45 @@
 require "uri"
 require "hybrid_scraper/user_agent"
+require "hybrid_scraper/url_validator"
+require "hybrid_scraper/logger"
 
 module HybridScraper
   module Fetchers
     class BrowserFetcher
       def initialize(config)
         @config = config
+        @browser_mutex = Mutex.new
+        @browser_instance = nil
       end
 
       def fetch(url, cookies: {}, headers: {})
-        browser = nil
-        require "ferrum"
-        browser = new_browser
+        UrlValidator.validate!(url, allow_private: @config.allow_private_urls)
+
+        browser = acquire_browser
         apply_stealth(browser)
         apply_headers(browser, headers)
         apply_cookies(browser, url, cookies)
 
         browser.goto(url)
-        browser.body
+        html = browser.body
+
+        release_browser(browser) unless @config.reuse_browser
+        html
       rescue LoadError
         raise HybridScraper::Error,
               "Ferrum is not installed. Install it with: gem install ferrum"
-      ensure
-        browser&.quit
+      rescue StandardError => e
+        release_browser(browser) if browser && !@config.reuse_browser
+        raise
       end
 
       def login(url, username:, password:,
                 username_selector: "input[name='username'], input[name='email'], input[type='email']",
                 password_selector: "input[type='password']",
                 submit_selector: "button[type='submit'], input[type='submit']")
-        browser = nil
-        require "ferrum"
-        browser = new_browser
+        UrlValidator.validate!(url, allow_private: @config.allow_private_urls)
+
+        browser = acquire_browser
         browser.goto(url)
 
         user_el = browser.at_css(username_selector)
@@ -49,10 +57,31 @@ module HybridScraper
         sleep 1
         { url: browser.current_url, html: browser.body }
       ensure
-        browser&.quit
+        release_browser(browser) unless @config.reuse_browser
+      end
+
+      def shutdown
+        @browser_mutex.synchronize do
+          @browser_instance&.quit
+          @browser_instance = nil
+        end
       end
 
       private
+
+      def acquire_browser
+        if @config.reuse_browser
+          @browser_mutex.synchronize do
+            @browser_instance ||= new_browser
+          end
+        else
+          new_browser
+        end
+      end
+
+      def release_browser(browser)
+        browser&.quit unless @config.reuse_browser
+      end
 
       def new_browser
         proxy_hash = nil
@@ -64,6 +93,10 @@ module HybridScraper
         end
 
         bo = (@config.browser_options || {}).dup
+        bo["disable-extensions"] = nil unless bo.key?("disable-extensions")
+        bo["disable-file-system"] = nil unless bo.key?("disable-file-system")
+        bo["disable-dev-shm-usage"] = nil unless bo.key?("disable-dev-shm-usage")
+
         if @config.stealth
           bo["disable-blink-features"] = "AutomationControlled"
         end

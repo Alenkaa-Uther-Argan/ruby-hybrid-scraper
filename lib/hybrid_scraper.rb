@@ -1,5 +1,7 @@
 require "hybrid_scraper/version"
 require "hybrid_scraper/configuration"
+require "hybrid_scraper/logger"
+require "hybrid_scraper/middleware"
 require "hybrid_scraper/user_agent"
 require "hybrid_scraper/result"
 require "hybrid_scraper/client"

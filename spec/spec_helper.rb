@@ -1,7 +1,10 @@
-require "hybrid_scraper"
-
-RSpec.configure do |config|
-  config.expect_with :rspec do |c|
-    c.syntax = :expect
-  end
+require "simplecov"
+SimpleCov.start do
+  add_filter "/spec/"
+  minimum_coverage 80
 end
+
+require "webmock/rspec"
+WebMock.disable_net_connect!(allow_localhost: true)
+
+require "hybrid_scraper"

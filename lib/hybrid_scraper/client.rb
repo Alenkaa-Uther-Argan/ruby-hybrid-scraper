@@ -5,8 +5,14 @@ require "hybrid_scraper/result"
 require "hybrid_scraper/exporter"
 require "hybrid_scraper/robots"
 require "hybrid_scraper/url_validator"
+require "hybrid_scraper/logger"
 
 module HybridScraper
+  # High-level scraping client.
+  #
+  # @example
+  #   client = HybridScraper.client
+  #   result = client.fetch("https://example.com")
   class Client
     attr_reader :config
 
@@ -20,11 +26,21 @@ module HybridScraper
 
     def fetch(url, selector: nil, cookies: {}, headers: {}, &fallback)
       UrlValidator.validate!(url, allow_private: @config.allow_private_urls)
+
+      context = { url: url, selector: selector, cookies: cookies, headers: headers }
+      run_middlewares(:before_request, url, context)
+
       enforce_rate_limit
       enforce_robots!(url)
 
       html, mode = fetch_with_retry(url, selector, cookies, headers, &fallback)
-      Result.new(url, html, mode)
+      result = Result.new(url, html, mode)
+
+      run_middlewares(:after_response, result, context)
+      result
+    rescue => e
+      run_middlewares(:on_error, e, context)
+      raise
     end
 
     def scrape(url, fields = {}, selector: nil, cookies: {}, headers: {}, &fallback)
@@ -68,6 +84,21 @@ module HybridScraper
       Exporter.to_json(rows, path, pretty: pretty)
     end
 
+    def shutdown
+      @browser.shutdown if @browser.respond_to?(:shutdown)
+    end
+
+    private
+
+    def run_middlewares(hook, *args)
+      (@config.middlewares || []).each do |mw|
+        next unless mw.respond_to?(hook)
+        mw.public_send(hook, *args)
+      rescue StandardError => e
+        Logger.warn(@config, "Middleware #{mw.class} failed on #{hook}: #{e.class}: #{e.message}")
+      end
+    end
+
     private
 
     def fetch_with_retry(url, selector, cookies, headers, &fallback)
@@ -96,7 +127,10 @@ module HybridScraper
         raise
       rescue => e
         if attempts <= @config.retries
-          sleep @config.retry_delay
+          delay = [@config.backoff_base * (2**(attempts - 1)), @config.backoff_max].min
+          delay += rand(0.0..0.25)
+          Logger.warn(@config, "Retry #{attempts}/#{@config.retries} for #{url} after #{delay.round(2)}s: #{e.class}")
+          sleep delay
           retry
         end
         raise HybridScraper::Error, "Failed to fetch #{url}: #{e.class}: #{e.message}"
